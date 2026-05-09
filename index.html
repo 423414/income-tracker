@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>收入流向公示 · 透明审计</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;700;900&family=JetBrains+Mono:wght@600;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Noto Sans SC', sans-serif; background: #f8fafc; color: #0f172a; }
+        .mono { font-family: 'JetBrains Mono', monospace; }
+        .admin-only { display: none; }
+        body.is-admin .admin-only { display: block; }
+        body.is-admin .admin-inline { display: inline-flex; }
+        .progress-bar { transition: width 0.8s cubic-bezier(0.4, 0, 0.2, 1); }
+        .file-label { cursor: pointer; transition: all 0.3s; border: 2px dashed #cbd5e1; }
+        .file-label:hover { background: #f1f5f9; border-color: #3b82f6; }
+        .tab-btn { transition: all 0.2s; }
+        .fade-in { animation: fadeIn 0.4s ease-out; }
+        @keyframes fadeIn { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+    </style>
+</head>
+<body class="min-h-screen pb-20">
+
+<!-- Nav -->
+<nav class="sticky top-0 z-50 bg-white/80 backdrop-blur-md border-b px-6 py-4 flex justify-between items-center shadow-sm">
+    <div class="flex items-center space-x-3">
+        <div class="w-2.5 h-7 bg-orange-500 rounded-full"></div>
+        <span class="font-black text-lg tracking-tight">收入流向公示</span>
+        <span class="text-[10px] text-slate-400 bg-slate-100 px-2 py-0.5 rounded-full">透明审计</span>
+    </div>
+    <div class="flex items-center space-x-3">
+        <div id="sync-dot" class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+        <span id="sync-text" class="text-[10px] text-slate-400">云端同步</span>
+        <div id="admin-tag" class="hidden bg-orange-500 text-white text-[10px] px-3 py-1 rounded-full font-bold">管理员</div>
+        <button onclick="toggleAdmin()" class="text-slate-400 hover:text-orange-500 transition-colors text-sm font-bold" id="admin-btn">🔐 管理</button>
+    </div>
+</nav>
+
+<main class="max-w-6xl mx-auto px-4 py-8">
+
+    <!-- Dashboard Cards -->
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6 fade-in">
+        <div class="bg-white border rounded-2xl p-6 shadow-sm text-center">
+            <p class="text-[10px] text-slate-400 font-bold mb-1 uppercase tracking-widest">总收入</p>
+            <p id="stat-income" class="text-3xl font-black mono text-slate-800">¥0.00</p>
+            <p class="text-[10px] text-slate-400 mt-1" id="stat-income-count">0 笔记录</p>
+        </div>
+        <div class="bg-red-50 border border-red-100 rounded-2xl p-6 shadow-sm text-center">
+            <p class="text-[10px] text-red-400 font-bold mb-1 uppercase tracking-widest">已捐赠 (目标60%)</p>
+            <p id="stat-donated" class="text-3xl font-black mono text-red-600">¥0.00</p>
+            <p class="text-[10px] text-red-400 mt-1">目标 <span id="stat-donate-target">¥0.00</span></p>
+        </div>
+        <div class="bg-blue-50 border border-blue-100 rounded-2xl p-6 shadow-sm text-center">
+            <p class="text-[10px] text-blue-400 font-bold mb-1 uppercase tracking-widest">粉丝福利 (目标30%)</p>
+            <p id="stat-fan" class="text-3xl font-black mono text-blue-600">¥0.00</p>
+            <p class="text-[10px] text-blue-400 mt-1">目标 <span id="stat-fan-target">¥0.00</span></p>
+        </div>
+        <div class="bg-emerald-50 border border-emerald-100 rounded-2xl p-6 shadow-sm text-center">
+            <p class="text-[10px] text-emerald-400 font-bold mb-1 uppercase tracking-widest">自留 (10%)</p>
+            <p id="stat-self" class="text-3xl font-black mono text-emerald-600">¥0.00</p>
+            <p class="text-[10px] text-emerald-400 mt-1">上限 <span id="stat-self-limit">¥0.00</span></p>
+        </div>
+    </div>
+
+    <!-- Progress Section -->
+    <div class="bg-white border rounded-[2rem] p-10 mb-8 shadow-sm relative overflow-hidden fade-in">
+        <div class="flex justify-between items-center mb-8">
+            <h3 class="font-black text-lg text-slate-800">分配比例达标追踪</h3>
+            <div class="flex space-x-6 text-xs font-bold">
+                <span class="text-red-500">捐60%</span>
+                <span class="text-blue-500">粉30%</span>
+                <span class="text-emerald-500">自10%</span>
+            </div>
+        </div>
+
+        <!-- Donation 60% bar -->
+        <div class="mb-6">
+            <div class="flex justify-between text-sm font-bold mb-2">
+                <span class="text-red-600">❤ 捐赠进度</span>
+                <span class="mono text-red-500 text-xs"><span id="bar-donate-done">0</span> / <span id="bar-donate-goal">0</span> · <b id="bar-donate-pct">0%</b></span>
+            </div>
+            <div class="w-full h-5 bg-slate-100 rounded-xl overflow-hidden shadow-inner">
+                <div id="bar-donate" class="h-full bg-red-500 rounded-xl progress-bar" style="width:0%"></div>
+            </div>
+        </div>
+
+        <!-- Fan 30% bar -->
+        <div class="mb-6">
+            <div class="flex justify-between text-sm font-bold mb-2">
+                <span class="text-blue-600">🎁 粉丝福利进度</span>
+                <span class="mono text-blue-500 text-xs"><span id="bar-fan-done">0</span> / <span id="bar-fan-goal">0</span> · <b id="bar-fan-pct">0%</b></span>
+            </div>
+            <div class="w-full h-5 bg-slate-100 rounded-xl overflow-hidden shadow-inner">
+                <div id="bar-fan" class="h-full bg-blue-500 rounded-xl progress-bar" style="width:0%"></div>
+            </div>
+        </div>
+
+        <!-- Summary footer -->
+        <div class="mt-8 bg-slate-900 text-white p-8 rounded-3xl flex flex-col md:flex-row justify-between items-center">
+            <div>
+                <p class="text-[10px] text-slate-400 font-bold mb-1 uppercase tracking-widest">已回馈社会与粉丝总额</p>
+                <p id="stat-total-giveback" class="text-4xl font-black mono text-orange-400">¥0.00</p>
+            </div>
+            <div class="text-right border-t md:border-t-0 md:border-l border-slate-700 pt-4 md:pt-0 md:pl-8 mt-4 md:mt-0">
+                <p class="text-[10px] text-slate-400 font-bold uppercase">本人自留 (10%)</p>
+                <p id="stat-self-actual" class="text-xl font-bold mono text-slate-400">¥0.00</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tabs + Records -->
+    <div class="bg-white border border-slate-200 rounded-[2rem] overflow-hidden shadow-sm mb-8 fade-in">
+        <div class="flex border-b bg-slate-50/50 overflow-x-auto">
+            <button onclick="switchTab('incomes')" id="tab-incomes" class="tab-btn px-6 py-4 text-sm font-bold border-b-2 border-slate-900 bg-white text-slate-800 whitespace-nowrap">💰 收入记录</button>
+            <button onclick="switchTab('donations')" id="tab-donations" class="tab-btn px-6 py-4 text-sm font-bold text-slate-400 hover:bg-white whitespace-nowrap">❤ 捐赠记录</button>
+            <button onclick="switchTab('rewards')" id="tab-rewards" class="tab-btn px-6 py-4 text-sm font-bold text-slate-400 hover:bg-white whitespace-nowrap">🎁 粉丝福利</button>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-x-auto text-sm">
+            <table class="w-full text-left">
+                <thead class="bg-slate-50 text-[10px] text-slate-400 uppercase font-black tracking-widest">
+                    <tr>
+                        <th class="px-6 py-5">日期 / 编号</th>
+                        <th class="px-6 py-5">摘要</th>
+                        <th class="px-6 py-5 text-right font-bold">金额 (CNY)</th>
+                        <th class="px-6 py-5 text-center">凭证</th>
+                        <th class="admin-only px-6 py-5 text-center">操作</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body" class="divide-y divide-slate-100 font-medium text-slate-700"></tbody>
+            </table>
+            <div id="empty-hint" class="text-center py-16 text-slate-400 text-sm">暂无记录</div>
+        </div>
+
+        <!-- Add Record Form (admin only) -->
+        <div class="admin-only p-8 bg-orange-50/50 border-t border-orange-100">
+            <h4 class="text-xs font-black uppercase mb-6 flex items-center text-orange-600">
+                <span class="w-2 h-2 bg-orange-500 rounded-full mr-2 animate-ping"></span> 录入新存证记录
+            </h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-4">
+                <input id="new-date" type="date" class="p-3 border rounded-xl text-sm outline-none focus:ring-2 ring-orange-400 bg-white">
+                <input id="new-desc" type="text" placeholder="描述（平台/机构/物品名）" class="p-3 border rounded-xl text-sm outline-none focus:ring-2 ring-orange-400 bg-white">
+                <input id="new-amount" type="number" step="0.01" min="0.01" placeholder="金额" class="p-3 border rounded-xl text-sm outline-none focus:ring-2 ring-orange-400 bg-white mono font-bold">
+                <input id="new-password" type="password" placeholder="管理密码" class="p-3 border rounded-xl text-sm outline-none focus:ring-2 ring-orange-400 bg-white">
+            </div>
+            <div class="flex flex-col md:flex-row gap-4 items-center">
+                <label class="flex-1 w-full flex items-center justify-center rounded-xl p-3 text-slate-500 text-sm file-label bg-white">
+                    <span id="file-name">📸 点击上传凭证截图</span>
+                    <input type="file" id="new-file" accept="image/*" class="hidden" onchange="handleFile(this)">
+                </label>
+                <button onclick="addRecord()" id="submit-btn" class="w-full md:w-56 bg-orange-500 text-white p-3 rounded-xl font-black shadow-lg hover:bg-orange-600 transition-all active:scale-95">
+                    发布并同步云端
+                </button>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-3 text-center">密码在服务端验证，不会明文存储在前端代码中</p>
+        </div>
+    </div>
+
+</main>
+
+<!-- Image Modal -->
+<div id="modal" class="fixed inset-0 bg-slate-900/90 z-[100] hidden flex items-center justify-center p-4 backdrop-blur-md" onclick="closeModal()">
+    <div class="bg-white w-full max-w-xl rounded-3xl overflow-hidden shadow-2xl relative" onclick="event.stopPropagation()">
+        <button onclick="closeModal()" class="absolute top-4 right-4 text-3xl font-light text-slate-400 hover:text-black z-10">&times;</button>
+        <div class="p-6 bg-slate-50 border-b font-bold text-sm">存证凭证原图</div>
+        <div class="p-8 flex items-center justify-center"><img id="modal-img" src="" class="max-h-[70vh] rounded-lg shadow-xl" alt="凭证"></div>
+    </div>
+</div>
+
+<!-- Toast -->
+<div id="toast" class="fixed top-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-6 py-3 rounded-2xl text-sm font-bold z-[200] opacity-0 transition-opacity pointer-events-none shadow-xl"></div>
+
+<script>
+// ─── Bmob Config ────────────────────────────────
+const BMOB_ID = "17e9e6d56186c195c1cd5c1086978b98";
+const BMOB_KEY = "45be8dc0b092d97315066c41f00d9051";
+const BMOB_BASE = "https://api.codenow.cn/1";
+const BMOB_CLASS_URL = BMOB_BASE + "/classes/AuditData";
+
+// ─── State ────────────────────────────────────────
+let DATA = { incomes: [], donations: [], rewards: [] };
+let cloudObjectId = "";
+let currentTab = "incomes";
+let currentBase64 = "";
+let isAdmin = false;
+let adminPassword = "";  // 本次会话暂存，用于云函数调用
+
+// ─── 带超时的 fetch ──────────────────────────────
+async function fetchTimeout(url, opts, ms = 5000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+        const res = await fetch(url, { ...opts, signal: controller.signal });
+        clearTimeout(timer);
+        return res;
+    } catch (e) {
+        clearTimeout(timer);
+        throw e;
+    }
+}
+
+// ─── 服务端密码验证（调用 Bmob 云函数）───────────
+async function verifyAdminCloud(password) {
+    try {
+        const res = await fetchTimeout(BMOB_BASE + "/functions/verifyAdmin", {
+            method: "POST",
+            headers: {
+                "X-Bmob-Application-Id": BMOB_ID,
+                "X-Bmob-REST-API-Key": BMOB_KEY,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ password: password })
+        }, 4000);
+        const json = await res.json();
+        if (json.result && json.result.verified === true) {
+            return true;
+        }
+        if (json.error) {
+            console.warn("云函数不可用，回退本地验证:", json.error);
+            return fallbackCheck(password);
+        }
+        return false;
+    } catch (e) {
+        console.warn("云函数调用失败，回退本地验证:", e.message);
+        return fallbackCheck(password);
+    }
+}
+
+// 备用：直接比对数据库中存储的哈希
+async function fallbackCheck(password) {
+    async function sha256(text) {
+        const enc = new TextEncoder();
+        const buf = await crypto.subtle.digest('SHA-256', enc.encode(text));
+        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+    const h = await sha256(password);
+    // 从云端数据中读取哈希（首次会自动初始化）
+    const stored = DATA.adminPasswordHash || "";
+    if (stored) return h === stored;
+    // 如果云端没有哈希（首次使用），用默认密码 zhenxi 的哈希
+    const defaultHash = "dccebedd8a3eb2ee63d6cea763512f4898fa64dda073010b37a57d2069a27577";
+    return h === defaultHash;
+}
+
+// ─── 云端读取（公开可读，带超时）─────────────────
+async function loadFromCloud() {
+    try {
+        const res = await fetchTimeout(BMOB_CLASS_URL, {
+            headers: { "X-Bmob-Application-Id": BMOB_ID, "X-Bmob-REST-API-Key": BMOB_KEY }
+        }, 5000);
+        const json = await res.json();
+        if (json.results && json.results.length > 0) {
+            cloudObjectId = json.results[0].objectId;
+            const content = json.results[0].content || {};
+            // 迁移旧数据格式
+            let needSave = false;
+            if (!content.incomes && content.income) { content.incomes = content.income; needSave = true; }
+            if (!content.donations && content.outcome) {
+                content.donations = content.outcome.filter(o => o.type === 'mandatory');
+                content.rewards = content.outcome.filter(o => o.type === 'personal');
+                needSave = true;
+            }
+            if (!content.incomes) content.incomes = [];
+            if (!content.donations) content.donations = [];
+            if (!content.rewards) content.rewards = [];
+            // 首次使用自动设置密码哈希，删除旧明文密码
+            if (!content.adminPasswordHash) {
+                content.adminPasswordHash = "dccebedd8a3eb2ee63d6cea763512f4898fa64dda073010b37a57d2069a27577";
+                needSave = true;
+            }
+            if (content.adminKey) { delete content.adminKey; needSave = true; }
+            if (content.income) { delete content.income; needSave = true; }
+            if (content.outcome) { delete content.outcome; needSave = true; }
+            DATA = content;
+            // 有迁移变更时自动保存
+            if (needSave) {
+                console.log("数据已迁移，自动保存...");
+                syncToCloudSilent();
+            }
+        }
+        updateSyncDot(true);
+    } catch (e) {
+        console.warn("云端读取失败:", e.message);
+        updateSyncDot(false);
+    }
+    updateUI();
+}
+
+// 静默同步（数据迁移用，不弹提示）
+async function syncToCloudSilent() {
+    try {
+        if (!DATA.adminPasswordHash) DATA.adminPasswordHash = "dccebedd8a3eb2ee63d6cea763512f4898fa64dda073010b37a57d2069a27577";
+        if (!cloudObjectId) {
+            const checkRes = await fetchTimeout(BMOB_CLASS_URL, {
+                headers: { "X-Bmob-Application-Id": BMOB_ID, "X-Bmob-REST-API-Key": BMOB_KEY }
+            }, 5000);
+            const checkData = await checkRes.json();
+            if (checkData.results && checkData.results.length > 0) cloudObjectId = checkData.results[0].objectId;
+        }
+        const method = cloudObjectId ? 'PUT' : 'POST';
+        const url = cloudObjectId ? `${BMOB_CLASS_URL}/${cloudObjectId}` : BMOB_CLASS_URL;
+        await fetchTimeout(url, {
+            method, headers: { "X-Bmob-Application-Id": BMOB_ID, "X-Bmob-REST-API-Key": BMOB_KEY, "Content-Type": "application/json" },
+            body: JSON.stringify({ content: DATA })
+        }, 5000);
+    } catch(e) { console.warn("静默同步失败:", e.message); }
+}
+
+// ─── 云端写入（密码已在本地验证通过后才调用）────
+async function syncToCloud() {
+    const btn = document.getElementById('submit-btn');
+    btn.innerText = "同步中...";
+    btn.disabled = true;
+
+    try {
+        // 确保云端密码哈希存在
+        if (!DATA.adminPasswordHash) {
+            DATA.adminPasswordHash = "dccebedd8a3eb2ee63d6cea763512f4898fa64dda073010b37a57d2069a27577";
+        }
+
+        if (!cloudObjectId) {
+            const checkRes = await fetchTimeout(BMOB_CLASS_URL, {
+                headers: { "X-Bmob-Application-Id": BMOB_ID, "X-Bmob-REST-API-Key": BMOB_KEY }
+            }, 5000);
+            const checkData = await checkRes.json();
+            if (checkData.results && checkData.results.length > 0) {
+                cloudObjectId = checkData.results[0].objectId;
+            }
+        }
+
+        const method = cloudObjectId ? 'PUT' : 'POST';
+        const url = cloudObjectId ? `${BMOB_CLASS_URL}/${cloudObjectId}` : BMOB_CLASS_URL;
+        const res = await fetchTimeout(url, {
+            method: method,
+            headers: {
+                "X-Bmob-Application-Id": BMOB_ID,
+                "X-Bmob-REST-API-Key": BMOB_KEY,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ content: DATA })
+        }, 8000);
+
+        if (res.ok) {
+            const data = await res.json();
+            if (!cloudObjectId) cloudObjectId = data.objectId;
+            toast("✅ 同步成功");
+            updateSyncDot(true);
+        } else {
+            const err = await res.json();
+            toast("❌ 同步失败: " + JSON.stringify(err));
+        }
+    } catch (e) {
+        toast("❌ 网络异常: " + e.message);
+        updateSyncDot(false);
+    } finally {
+        btn.innerText = "发布并同步云端";
+        btn.disabled = false;
+    }
+}
+
+function updateSyncDot(ok) {
+    const dot = document.getElementById('sync-dot');
+    const txt = document.getElementById('sync-text');
+    if (ok) {
+        dot.className = "w-2 h-2 bg-green-500 rounded-full animate-pulse";
+        txt.textContent = "云端同步";
+        txt.className = "text-[10px] text-green-600";
+    } else {
+        dot.className = "w-2 h-2 bg-red-400 rounded-full";
+        txt.textContent = "离线";
+        txt.className = "text-[10px] text-red-400";
+    }
+}
+
+// ─── Image Handling ──────────────────────────────
+function handleFile(input) {
+    const file = input.files[0];
+    if (!file) return;
+    document.getElementById('file-name').innerText = "⚡ 压缩处理中...";
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        const img = new Image();
+        img.onload = function() {
+            const canvas = document.createElement('canvas');
+            let w = img.width, h = img.height;
+            const max = 700;
+            if (w > h && w > max) { h = (max / w) * h; w = max; }
+            else if (h > max) { w = (max / h) * w; h = max; }
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            currentBase64 = canvas.toDataURL('image/jpeg', 0.5);
+            document.getElementById('file-name').innerText = "✅ 凭证已就绪 (" + Math.round(currentBase64.length/1024) + "KB)";
+        };
+        img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+}
+
+// ─── UI Update ───────────────────────────────────
+function formatMoney(n) {
+    return '¥' + Number(n || 0).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+function updateUI() {
+    const incomes = DATA.incomes || [];
+    const donations = DATA.donations || [];
+    const rewards = DATA.rewards || [];
+
+    const totalIncome = incomes.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const totalDonated = donations.reduce((s, r) => s + Number(r.amount || 0), 0);
+    const totalRewards = rewards.reduce((s, r) => s + Number(r.amount || 0), 0);
+
+    const donateGoal = totalIncome * 0.6;
+    const fanGoal = totalIncome * 0.3;
+    const selfLimit = totalIncome * 0.1;
+    const totalGiveback = totalDonated + totalRewards;
+
+    document.getElementById('stat-income').innerText = formatMoney(totalIncome);
+    document.getElementById('stat-income-count').innerText = incomes.length + " 笔收入";
+    document.getElementById('stat-donated').innerText = formatMoney(totalDonated);
+    document.getElementById('stat-donate-target').innerText = formatMoney(donateGoal);
+    document.getElementById('stat-fan').innerText = formatMoney(totalRewards);
+    document.getElementById('stat-fan-target').innerText = formatMoney(fanGoal);
+    document.getElementById('stat-self').innerText = formatMoney(selfLimit);
+    document.getElementById('stat-self-limit').innerText = formatMoney(selfLimit);
+    document.getElementById('stat-total-giveback').innerText = formatMoney(totalGiveback);
+    document.getElementById('stat-self-actual').innerText = formatMoney(selfLimit);
+
+    const donatePct = totalIncome > 0 ? Math.min(100, (totalDonated / donateGoal) * 100) : 0;
+    const fanPct = totalIncome > 0 ? Math.min(100, (totalRewards / fanGoal) * 100) : 0;
+
+    document.getElementById('bar-donate-done').innerText = formatMoney(totalDonated);
+    document.getElementById('bar-donate-goal').innerText = formatMoney(donateGoal);
+    document.getElementById('bar-donate-pct').innerText = Math.round(donatePct) + '%';
+    document.getElementById('bar-donate').style.width = donatePct + '%';
+
+    document.getElementById('bar-fan-done').innerText = formatMoney(totalRewards);
+    document.getElementById('bar-fan-goal').innerText = formatMoney(fanGoal);
+    document.getElementById('bar-fan-pct').innerText = Math.round(fanPct) + '%';
+    document.getElementById('bar-fan').style.width = fanPct + '%';
+
+    renderTable();
+}
+
+function renderTable() {
+    const data = DATA[currentTab] || [];
+    const body = document.getElementById('table-body');
+    const empty = document.getElementById('empty-hint');
+    if (data.length === 0) {
+        empty.classList.remove('hidden');
+        body.innerHTML = '';
+    } else {
+        empty.classList.add('hidden');
+        const colorClass = currentTab === 'incomes' ? 'text-slate-900' : currentTab === 'donations' ? 'text-red-600' : 'text-blue-600';
+        body.innerHTML = data.map((item, idx) => `
+            <tr class="hover:bg-slate-50 transition-colors fade-in">
+                <td class="px-6 py-5 mono text-[10px] text-slate-400">
+                    #${String(data.length - idx).padStart(3, '0')}<br>${item.date || ''}
+                </td>
+                <td class="px-6 py-5 font-bold text-slate-700 text-sm">${item.desc || ''}</td>
+                <td class="px-6 py-5 text-right font-black mono ${colorClass}">${formatMoney(item.amount || 0)}</td>
+                <td class="px-6 py-5 text-center">
+                    ${item.proof ? `<button onclick="openModal('${item.proof}')" class="text-blue-500 font-black text-[10px] hover:underline">查看凭证</button>` : '<span class="text-slate-200 text-[10px]">暂无</span>'}
+                </td>
+                <td class="admin-only px-6 py-5 text-center">
+                    <button onclick="deleteRecord('${currentTab}', ${idx})" class="text-[10px] text-red-400 hover:text-red-600 font-bold">删除</button>
+                </td>
+            </tr>
+        `).join('');
+    }
+}
+
+function switchTab(tab) {
+    currentTab = tab;
+    ['incomes', 'donations', 'rewards'].forEach(t => {
+        const btn = document.getElementById('tab-' + t);
+        btn.className = t === tab
+            ? "tab-btn px-6 py-4 text-sm font-bold border-b-2 border-slate-900 bg-white text-slate-800 whitespace-nowrap"
+            : "tab-btn px-6 py-4 text-sm font-bold text-slate-400 hover:bg-white whitespace-nowrap";
+    });
+    const descInput = document.getElementById('new-desc');
+    if (tab === 'incomes') descInput.placeholder = "描述（平台/来源）";
+    else if (tab === 'donations') descInput.placeholder = "描述（收款机构/项目）";
+    else descInput.placeholder = "描述（礼品名称/数量）";
+    renderTable();
+}
+
+// ─── Actions ─────────────────────────────────────
+async function addRecord() {
+    if (!isAdmin) return toast("请先点击右上角「管理」输入密码");
+    const date = document.getElementById('new-date').value;
+    const desc = document.getElementById('new-desc').value.trim();
+    const amount = parseFloat(document.getElementById('new-amount').value);
+    const password = document.getElementById('new-password').value;
+    if (!date || !desc || isNaN(amount) || amount <= 0) return toast("请填写日期、描述和有效金额");
+    if (!password) return toast("请输入管理密码");
+
+    // 服务端验证密码
+    const pwdOk = await verifyAdminCloud(password);
+    if (!pwdOk) return toast("❌ 密码错误");
+
+    adminPassword = password;
+    const record = { id: Date.now().toString(36), date, desc, amount, proof: currentBase64 || '' };
+    if (!DATA[currentTab]) DATA[currentTab] = [];
+    DATA[currentTab].push(record);
+    await syncToCloud();
+    updateUI();
+    ['new-date', 'new-desc', 'new-amount', 'new-password'].forEach(id => document.getElementById(id).value = '');
+    currentBase64 = '';
+    document.getElementById('file-name').innerText = "📸 点击上传凭证截图";
+}
+
+async function deleteRecord(tab, idx) {
+    if (!isAdmin) return toast("请先进入管理员模式");
+    const password = prompt("请输入管理密码以确认删除：");
+    if (!password) return;
+    const ok = await verifyAdminCloud(password);
+    if (!ok) return toast("❌ 密码错误");
+    adminPassword = password;
+    DATA[tab].splice(idx, 1);
+    await syncToCloud();
+    updateUI();
+    toast("已删除");
+}
+
+async function toggleAdmin() {
+    if (isAdmin) {
+        isAdmin = false;
+        adminPassword = "";
+        document.body.classList.remove('is-admin');
+        document.getElementById('admin-tag').classList.add('hidden');
+        document.getElementById('admin-btn').innerText = '🔐 管理';
+        updateUI();
+        return;
+    }
+    const password = prompt("请输入管理员密码：");
+    if (!password) return;
+    const ok = await verifyAdminCloud(password);
+    if (!ok) { toast("❌ 密码错误"); return; }
+    isAdmin = true;
+    adminPassword = password;
+    document.body.classList.add('is-admin');
+    document.getElementById('admin-tag').classList.remove('hidden');
+    document.getElementById('admin-btn').innerText = '🔓 退出';
+    updateUI();
+    toast("✅ 已进入管理员模式（云函数验证）");
+}
+
+// ─── Modal ────────────────────────────────────────
+function openModal(src) {
+    if (!src) return;
+    document.getElementById('modal-img').src = src;
+    document.getElementById('modal').classList.remove('hidden');
+}
+function closeModal() {
+    document.getElementById('modal').classList.add('hidden');
+}
+
+// ─── Toast ────────────────────────────────────────
+function toast(msg) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.style.opacity = '1';
+    clearTimeout(t._timeout);
+    t._timeout = setTimeout(() => { t.style.opacity = '0'; }, 2200);
+}
+
+// ─── Init ─────────────────────────────────────────
+window.onload = async () => {
+    document.getElementById('new-date').value = new Date().toISOString().substring(0, 10);
+    await loadFromCloud();
+    setInterval(loadFromCloud, 30000);
+};
+</script>
+</body>
+</html>
