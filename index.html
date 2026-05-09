@@ -385,12 +385,12 @@ function handleFile(input) {
         img.onload = function() {
             const canvas = document.createElement('canvas');
             let w = img.width, h = img.height;
-            const max = 700;
+            const max = 300;
             if (w > h && w > max) { h = (max / w) * h; w = max; }
             else if (h > max) { w = (max / h) * w; h = max; }
             canvas.width = w; canvas.height = h;
             canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-            currentBase64 = canvas.toDataURL('image/jpeg', 0.5);
+            currentBase64 = canvas.toDataURL('image/jpeg', 0.35);
             document.getElementById('file-name').innerText = "✅ 凭证已就绪 (" + Math.round(currentBase64.length/1024) + "KB)";
         };
         img.src = e.target.result;
